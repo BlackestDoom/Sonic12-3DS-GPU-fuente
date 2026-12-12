@@ -7,6 +7,8 @@
 #include <cstring>
 #include "vshader_shbin.h"
 
+#define TRACE(...) n3ds_Trace(__VA_ARGS__)
+
 // ---------------------------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------------------------
@@ -306,6 +308,7 @@ static int PreparePalette(int p)
         C3D_TexSetWrap(&pt->tex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
         pt->allocated = true;
         pt->valid     = false;
+        TRACE("trace: palette texture %d allocated (linear free %u KB)", p, (unsigned)(linearSpaceFree() >> 10));
     }
 
     if (pt->lastSyncFrame != hwFrameCounter) {
@@ -325,22 +328,34 @@ static int PreparePalette(int p)
 // ---------------------------------------------------------------------------------------------
 void hw3ds_Init()
 {
+    TRACE("trace: hw3ds_Init begin");
     gfxSetWide(false);
     gfxSet3D(false);
-    gfxSetScreenFormat(GFX_TOP, GSP_BGR8_OES);
 
-    C3D_Init(C3D_DEFAULT_CMDBUF_SIZE);
+    if (!C3D_Init(C3D_DEFAULT_CMDBUF_SIZE)) {
+        TRACE("trace: C3D_Init FAILED");
+        n3ds_Warning("C3D_Init failed (out of linear memory).");
+    }
+    TRACE("trace: C3D_Init ok, linear free %u KB", (unsigned)(linearSpaceFree() >> 10));
 
     topTarget = C3D_RenderTargetCreate(TOP_HEIGHT, TOP_WIDTH, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
+    if (!topTarget)
+        n3ds_Warning("Could not create the render target (out of VRAM).");
     C3D_RenderTargetSetOutput(topTarget, GFX_TOP, GFX_LEFT, DISPLAY_TRANSFER_FLAGS);
+    TRACE("trace: render target ok");
 
     vshaderDVLB = DVLB_ParseFile((u32 *)vshader_shbin, vshader_shbin_size);
+    if (!vshaderDVLB)
+        n3ds_Warning("Could not parse the vertex shader.");
     shaderProgramInit(&program);
     shaderProgramSetVsh(&program, &vshaderDVLB->DVLE[0]);
     C3D_BindProgram(&program);
     ulocModelView = shaderInstanceGetUniformLocation(program.vertexShader, "mv");
     ulocProj      = shaderInstanceGetUniformLocation(program.vertexShader, "p");
     ulocTex       = shaderInstanceGetUniformLocation(program.vertexShader, "tex");
+    TRACE("trace: shader ok (uniforms mv=%d p=%d tex=%d, shbin %u bytes)", ulocModelView, ulocProj, ulocTex, (unsigned)vshader_shbin_size);
+    if (ulocModelView < 0 || ulocProj < 0 || ulocTex < 0)
+        n3ds_Warning("Shader uniforms not found (mv=%d p=%d tex=%d).", ulocModelView, ulocProj, ulocTex);
 
     // texture colour * vertex colour
     C3D_TexEnv *env = C3D_GetTexEnv(0);
@@ -354,10 +369,14 @@ void hw3ds_Init()
     vbo3D   = (HWDrawVertex3D *)linearAlloc(sizeof(HWDrawVertex3D) * (VERTEX3D_LIMIT + 4));
     ibo     = (ushort *)linearAlloc(sizeof(ushort) * INDEX_LIMIT);
     vboMask = (HWDrawVertex *)linearAlloc(sizeof(HWDrawVertex) * MAX_RUNS * 4);
+    atlasIndex = (byte *)malloc(ATLAS_TEXELS);
+    TRACE("trace: buffers vbo2D=%p vbo3D=%p ibo=%p mask=%p atlas=%p, linear free %u KB", vbo2D, vbo3D, ibo, vboMask, atlasIndex,
+          (unsigned)(linearSpaceFree() >> 10));
+    if (!vbo2D || !vbo3D || !ibo || !vboMask || !atlasIndex)
+        n3ds_Warning("Not enough memory for the GPU buffers.");
+
     memcpy(ibo, gfxPolyListIndex, sizeof(ushort) * INDEX_LIMIT);
     GSPGPU_FlushDataCache(ibo, sizeof(ushort) * INDEX_LIMIT);
-
-    atlasIndex = (byte *)malloc(ATLAS_TEXELS);
     memset(atlasIndex, 0, ATLAS_TEXELS);
 
     for (int y = 0; y < TILE_SIZE; ++y)
@@ -369,10 +388,14 @@ void hw3ds_Init()
     for (int y = 0; y < SCREEN_YSIZE; ++y) gfxLineBuffer[y] = 0;
     runSetCount = 0;
     hw3ds_ListReset();
+    TRACE("trace: hw3ds_Init done");
 }
 
 void hw3ds_Exit()
 {
+    TRACE("trace: hw3ds_Exit begin");
+    C3D_FrameSync(); // the GPU may still be reading the buffers below
+    gspWaitForVBlank();
     hw3ds_FreeSavedLists();
     for (int p = 0; p < PALETTE_COUNT; ++p) {
         if (palTex[p].allocated)
@@ -392,6 +415,7 @@ void hw3ds_Exit()
     DVLB_Free(vshaderDVLB);
     C3D_RenderTargetDelete(topTarget);
     C3D_Fini();
+    TRACE("trace: hw3ds_Exit done");
 }
 
 void hw3ds_ListReset()
@@ -455,6 +479,7 @@ void hw3ds_SetAtlas(const byte *linearIndices)
         }
     }
     atlasLoaded = true;
+    TRACE("trace: atlas set");
 
     for (int p = 0; p < PALETTE_COUNT; ++p) {
         palTex[p].valid         = false;
@@ -646,10 +671,15 @@ static void Draw3DFloor(int viewX, int viewW)
     BindVertexBuffer2D(vbo2D);
 }
 
+static uint presentCount = 0;
+
 void hw3ds_Present()
 {
+    const bool tr = presentCount < 6;
+    if (tr) TRACE("trace: frame %u begin (verts %d idx %d)", presentCount, (int)gfxVertexSize, (int)gfxIndexSize);
     // Waits for the GPU to finish the previous frame, so the buffers below are free to be rewritten
     C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+    if (tr) TRACE("trace: frame %u FrameBegin ok", presentCount);
     ++hwFrameCounter;
     boundBlend   = -1;
     boundTexture = -1;
@@ -676,7 +706,8 @@ void hw3ds_Present()
         GSPGPU_FlushDataCache(vbo3D, sizeof(HWDrawVertex3D) * count3D);
     }
 
-    C3D_RenderTargetClear(topTarget, C3D_CLEAR_ALL, 0x000000FF, 0);
+    // first seconds: dark purple instead of black, so it is obvious the GPU output works
+    C3D_RenderTargetClear(topTarget, C3D_CLEAR_ALL, presentCount < 240 ? 0x300030FF : 0x000000FF, 0);
     C3D_FrameDrawOn(topTarget);
 
     int viewW = SCREEN_XSIZE < TOP_WIDTH ? SCREEN_XSIZE : TOP_WIDTH;
@@ -708,7 +739,11 @@ void hw3ds_Present()
         DrawRange(0, indexCount);
     }
 
+    if (tr) TRACE("trace: frame %u draws queued (%d segments)", presentCount, segmentCount);
     C3D_FrameEnd(0);
+    if (tr) TRACE("trace: frame %u FrameEnd ok", presentCount);
+    else if (presentCount % 600 == 0) TRACE("trace: frame %u ok", presentCount);
+    ++presentCount;
 }
 
 // ---------------------------------------------------------------------------------------------

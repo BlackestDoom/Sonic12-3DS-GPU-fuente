@@ -340,6 +340,7 @@ int InitRenderDevice()
 #endif
 
 #if RETRO_PLATFORM == RETRO_3DS && RETRO_HARDWARE_RENDER
+    n3ds_Trace("trace: InitRenderDevice (hardware)");
     viewAspect = 0.75f;
     SetupPolygonLists();
     hw3ds_Init();
@@ -941,6 +942,7 @@ void UpdateHardwareTextures()
 {
 #if RETRO_PLATFORM == RETRO_3DS
     // Build the atlas once, as palette indices. hw3ds makes (and keeps updated) a texture per palette.
+    n3ds_Trace("trace: UpdateHardwareTextures");
     texPaletteNum = 0;
     UpdateTextureBufferWithTiles();
     UpdateTextureBufferWithSortedSprites();

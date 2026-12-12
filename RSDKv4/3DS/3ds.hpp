@@ -38,6 +38,10 @@ int n3ds_GetLanguage();
 
 void n3ds_Warning(const char *msg, ...);
 
+// Debug trace: prints to the bottom screen and appends to sdmc:/3ds/rsdk_trace.txt (flushed every line,
+// so it survives a crash or freeze).
+void n3ds_Trace(const char *msg, ...);
+
 //video
 void n3ds_InitGraphics();
 void n3ds_ExitGraphics();

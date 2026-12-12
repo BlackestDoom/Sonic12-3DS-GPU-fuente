@@ -11,6 +11,22 @@
 #endif
 
 //system
+void n3ds_Trace(const char *msg, ...)
+{
+	char buf[0x200];
+	va_list args;
+	va_start(args, msg);
+	vsnprintf(buf, sizeof(buf), msg, args);
+	va_end(args);
+
+	printf("%s\n", buf);
+	FILE *f = fopen("sdmc:/3ds/rsdk_trace.txt", "a");
+	if (f) {
+		fprintf(f, "%s\n", buf);
+		fclose(f);
+	}
+}
+
 void n3ds_Init()
 {
 	srand(time(0));
@@ -24,6 +40,12 @@ void n3ds_Init()
 	gfxInitDefault();
 	consoleInit(GFX_BOTTOM, NULL);
 	gfxSetWide(false);
+
+	{
+		FILE *f = fopen("sdmc:/3ds/rsdk_trace.txt", "w"); // new run, new trace
+		if (f) fclose(f);
+	}
+	n3ds_Trace("trace: n3ds_Init ok. app mem free %u KB, linear free %u KB", (unsigned)(osGetMemRegionFree(MEMREGION_APPLICATION) >> 10), (unsigned)(linearSpaceFree() >> 10));
 
 	//display splash screen
 	memcpy(gfxGetFramebuffer(GFX_TOP, GFX_LEFT, NULL, NULL), SPLASH_DATA, SPLASH_SIZE);
@@ -46,7 +68,7 @@ void* n3ds_CreateThread(void (*func)(void*), void* arg, int core)
 {
 	s32 prio = 0;
 	svcGetThreadPriority(&prio, CUR_THREAD_HANDLE);
-	return (void*)threadCreate(func, arg, 4*1024, prio-1, core, true);
+	return (void*)threadCreate(func, arg, 32*1024, prio-1, core, true);
 }
 
 int n3ds_GetLanguage()
@@ -261,6 +283,7 @@ int n3ds_InitAudio()
 
 void n3ds_ExitAudio()
 {
+	n3ds_Trace("trace: n3ds_ExitAudio");
 	if (audioEnabled) {
 		audioEnabled = false;
 		svcSignalEvent(threadRequest);
@@ -292,6 +315,7 @@ bool n3ds_SetAudioProcess(void (*proc)(void*, uint8_t*, int))
 		threadID = (Thread)n3ds_CreateThread(_n3ds_AudioThread, NULL, CORE_ANY);
 	if (threadID == NULL)
 		audioEnabled = false;
+	n3ds_Trace("trace: audio thread %s", audioEnabled ? "started" : "FAILED");
 
 	return audioEnabled;
 }

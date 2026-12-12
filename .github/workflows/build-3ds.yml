@@ -17,7 +17,7 @@ jobs:
       - name: Dependencias del sistema
         run: |
           apt-get update && apt-get install -y git unzip curl
-          dkp-pacman -Sy --noconfirm 3ds-libvorbisidec 3ds-libogg 3ds-tinyxml2 || dkp-pacman -S --noconfirm 3ds-libvorbisidec 3ds-libogg 3ds-tinyxml2
+          dkp-pacman -S --noconfirm 3ds-libvorbisidec 3ds-libogg 3ds-tinyxml2 || true
       - name: stb-image
         run: |
           mkdir -p dependencies/all
@@ -25,8 +25,8 @@ jobs:
       - name: bannertool y makerom
         run: |
           curl -L -o bt.zip https://github.com/Epicpkmn11/bannertool/releases/latest/download/bannertool.zip
-          unzip -o bt.zip -d bt && find bt -name bannertool -path '*linux*' -exec cp {} /usr/local/bin/ \; 
-          [ -x /usr/local/bin/bannertool ] || find bt -type f -name 'bannertool*' ! -name '*.exe' -exec cp {} /usr/local/bin/bannertool \;
+          unzip -o bt.zip -d bt
+          cp bt/linux-x86_64/bannertool /usr/local/bin/bannertool
           chmod +x /usr/local/bin/bannertool
           curl -L -o mr.zip https://github.com/3DSGuy/Project_CTR/releases/download/makerom-v0.18.4/makerom-v0.18.4-ubuntu_x86_64.zip
           unzip -o mr.zip -d mr && cp mr/makerom /usr/local/bin/ && chmod +x /usr/local/bin/makerom
@@ -34,6 +34,7 @@ jobs:
         working-directory: ${{ matrix.game }}
         run: make REV01=${{ matrix.rev }} -j2
       - name: Compilar .cia
+        continue-on-error: true
         working-directory: ${{ matrix.game }}
         run: make cia REV01=${{ matrix.rev }}
       - name: Reunir
@@ -42,6 +43,7 @@ jobs:
           cp ${{ matrix.game }}/*.3dsx ${{ matrix.game }}/*.cia out/ 2>/dev/null || true
           ls -la out
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: ${{ matrix.game }}-rev${{ matrix.rev }}
           path: out

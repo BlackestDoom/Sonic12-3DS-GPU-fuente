@@ -578,6 +578,8 @@ void LoadStageFiles(void)
 
 #if RETRO_PLATFORM == RETRO_3DS
     u64 loadStart = osGetTime();
+    u64 lapStart  = loadStart;
+#define LAP(name) do { u64 _n = osGetTime(); n3ds_Trace("trace:   load %-14s %4u ms", name, (unsigned)(_n - lapStart)); lapStart = _n; } while (0)
     n3ds_Trace("trace: LoadStageFiles list %d stage %d (heap %u of %u KB, linear free %u KB)", activeStageList, stageListPosition, n3ds_HeapUsedKB(),
                n3ds_HeapTotalKB(), (unsigned)(linearSpaceFree() >> 10));
 #endif
@@ -641,7 +643,9 @@ void LoadStageFiles(void)
 #endif
                 GetFileInfo(&infoStore);
                 CloseFile();
+                LAP("global setup");
                 LoadBytecode(4, scriptID);
+                LAP("global bytecode");
                 scriptID += globalObjectCount;
                 SetFileInfo(&infoStore);
             }
@@ -714,6 +718,7 @@ void LoadStageFiles(void)
                 SetFileInfo(&infoStore);
             }
 
+            LAP("stage sfx");
             byte stageObjectCount = 0;
             FileRead(&stageObjectCount, 1);
             for (byte i = 0; i < stageObjectCount; ++i) {
@@ -758,7 +763,9 @@ void LoadStageFiles(void)
                 }
                 GetFileInfo(&infoStore);
                 CloseFile();
+                LAP("pre-bytecode");
                 LoadBytecode(activeStageList, scriptID);
+                LAP("stage bytecode");
                 SetFileInfo(&infoStore);
             }
             else {
@@ -788,14 +795,18 @@ void LoadStageFiles(void)
             CloseFile();
         }
 
+        LAP("scripts");
         LoadStageGIFFile(stageListPosition);
+        LAP("tileset gif");
         LoadStageCollisions();
         LoadStageBackground();
+        LAP("coll+bg");
     }
     else {
         printLog("Reloading Scene %s - %s", stageListNames[activeStageList], stageList[activeStageList][stageListPosition].name);
     }
     LoadStageChunks();
+    LAP("chunks");
     for (int i = 0; i < TRACK_COUNT; ++i) SetMusicTrack("", i, false, 0);
 
     memset(objectEntityList, 0, ENTITY_COUNT * sizeof(Entity));
@@ -808,7 +819,10 @@ void LoadStageFiles(void)
     }
     LoadActLayout();
     Init3DFloorBuffer(0);
+    LAP("layout+3d");
     ProcessStartupObjects();
+    LAP("startup objs");
+#undef LAP
 #if RETRO_PLATFORM == RETRO_3DS
     n3ds_Trace("trace: LoadStageFiles done in %u ms", (unsigned)(osGetTime() - loadStart));
 #endif

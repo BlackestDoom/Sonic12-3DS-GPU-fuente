@@ -1279,7 +1279,7 @@ void UpdateTextureBufferWithSortedSprites()
         if (StrLength(gfxSurface[i].fileName) && gfxSurface[i].width > 0 && gfxSurface[i].height > 0)
             order[count++] = i;
     }
-    // biggest first
+    // biggest first (the pause menu font, the last sheet, goes first so it can never be left out)
     for (int i = 1; i < count; ++i) {
         int v = order[i], j = i - 1;
         while (j >= 0 && gfxSurface[order[j]].width * gfxSurface[order[j]].height < gfxSurface[v].width * gfxSurface[v].height) {
@@ -1288,7 +1288,15 @@ void UpdateTextureBufferWithSortedSprites()
         }
         order[j + 1] = v;
     }
+    for (int i = 1; i < count; ++i) {
+        if (order[i] == SURFACE_MAX - 1) {
+            for (int j = i; j > 0; --j) order[j] = order[j - 1];
+            order[0] = SURFACE_MAX - 1;
+            break;
+        }
+    }
 
+    int placedCount = 0, failedCount = 0;
     for (int i = 0; i < count; ++i) {
         GFXSurface *surface = &gfxSurface[order[i]];
         int cw = (surface->width + cell - 1) / cell;
@@ -1318,8 +1326,11 @@ void UpdateTextureBufferWithSortedSprites()
 
         if (!placed) {
             printLog("hw3ds: no atlas space for %s (%dx%d)", surface->fileName, surface->width, surface->height);
+            n3ds_Trace("trace: ATLAS FULL, no space for %s (%dx%d)", surface->fileName, surface->width, surface->height);
+            ++failedCount;
             continue;
         }
+        ++placedCount;
 
         int gfXPos  = surface->dataPosition;
         int dataPos = surface->texStartX + (surface->texStartY << 10);
@@ -1331,6 +1342,7 @@ void UpdateTextureBufferWithSortedSprites()
             dataPos += TEXTURE_SIZE - surface->width;
         }
     }
+    n3ds_Trace("trace: atlas: %d sheets placed, %d did not fit", placedCount, failedCount);
 }
 #else
 void UpdateTextureBufferWithSortedSprites()

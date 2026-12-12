@@ -406,7 +406,11 @@ public:
 
     char gameWindowText[0x40];
     char gameDescriptionText[0x100];
+#if RETRO_PLATFORM == RETRO_3DS
+    const char *gameVersion  = "0.0.1";
+#else
     const char *gameVersion  = "1.3.0";
+#endif
     const char *gamePlatform = nullptr;
 
 #if RETRO_RENDERTYPE == RETRO_SW_RENDER

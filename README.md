@@ -1,6 +1,6 @@
 <p align="center"><img src="./Sonic1Decomp.3DS/banner.png"></p>
 
-# Sonic the Hedgehog 1 & 2 for New 3DS
+# Sonic the Hedgehog 1 & 2 for 3DS
 ¡¡¡DISCLAIMER!!! This is a vibecoded fork of [Rubberduckycooly's Retro Engine v4 decompilation](https://github.com/Rubberduckycooly/Sonic-1-2-2013-Decompilation), with the objective of optimizing the games for Old 3ds.
 
 

@@ -6,30 +6,9 @@
 
 #ifdef BUILD_SONIC_1
 #include "splash_sonic1.h"
-#include "overlay_sonic1.h"
 #else
 #include "splash_sonic2.h"
-#include "overlay_sonic2.h"
 #endif
-
-// Bottom screen: shows a picture by default; touching the screen toggles it with the text log.
-// The log console draws into logBuf (never straight onto the screen), so the text is kept while the
-// picture is shown and comes back intact.
-#define BOTTOM_PIXELS (320 * 240)
-static PrintConsole logConsole;
-static u16 *logBuf        = NULL;
-static bool overlayActive = false; // false: the bottom screen is not ours (software renderer in 320px mode)
-static bool showImage     = true;
-
-static void n3ds_PresentBottom()
-{
-	if (!overlayActive || !logBuf)
-		return;
-
-	u16 *fb = (u16 *)gfxGetFramebuffer(GFX_BOTTOM, GFX_LEFT, NULL, NULL);
-	memcpy(fb, showImage ? (const void *)OVERLAY_DATA : (const void *)logBuf, BOTTOM_PIXELS * sizeof(u16));
-	GSPGPU_FlushDataCache(fb, BOTTOM_PIXELS * sizeof(u16));
-}
 
 //system
 void n3ds_Trace(const char *msg, ...)
@@ -59,14 +38,7 @@ void n3ds_Init()
 	APT_SetAppCpuTimeLimit(30);
 
 	gfxInitDefault();
-	logBuf = (u16 *)calloc(BOTTOM_PIXELS, sizeof(u16));
-	consoleInit(GFX_BOTTOM, &logConsole);
-	if (logBuf) {
-		logConsole.frameBuffer = logBuf; // text goes to the buffer, n3ds_PresentBottom() copies it to the screen
-		overlayActive          = true;
-		showImage              = true;
-		n3ds_PresentBottom();
-	}
+	consoleInit(GFX_BOTTOM, NULL);
 	gfxSetWide(false);
 
 	{
@@ -88,12 +60,6 @@ void n3ds_Exit()
 
 bool n3ds_MainLoop()
 {
-	// while the log is visible, show what has been printed since (about 10 times per second)
-	static int tick = 0;
-	if (overlayActive && !showImage && ++tick >= 6) {
-		tick = 0;
-		n3ds_PresentBottom();
-	}
 	return aptMainLoop();
 }
 
@@ -156,10 +122,6 @@ void n3ds_Warning(const char *msg, ...)
 	printf("%s\n", buf);
 	printf("\n(A) - Continue\n");
 
-	bool wasShowingImage = showImage;
-	showImage = false; // a warning must be readable
-	n3ds_PresentBottom();
-
 	while (aptMainLoop()) {
 		hidScanInput();
 		if (hidKeysHeld() & KEY_A)
@@ -167,8 +129,6 @@ void n3ds_Warning(const char *msg, ...)
 	}
 
 	consoleClear();
-	showImage = wasShowingImage;
-	n3ds_PresentBottom();
 }
 
 //video
@@ -210,7 +170,6 @@ void n3ds_SetScreenWidth(int xsize)
 			//bottom screen
 			screen_w = 320;
 			screen = GFX_BOTTOM;
-			overlayActive = false;
 			consoleClear();
 			consoleInit(GFX_TOP, NULL);
 		}
@@ -514,10 +473,6 @@ static u32 buttons[] = {
 void n3ds_ScanInput()
 {
 	hidScanInput();
-	if (overlayActive && (hidKeysDown() & KEY_TOUCH)) {
-		showImage = !showImage;
-		n3ds_PresentBottom();
-	}
 	kDown = hidKeysHeld();
 }
 

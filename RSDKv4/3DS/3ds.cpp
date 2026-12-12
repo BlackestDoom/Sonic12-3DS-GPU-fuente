@@ -3,16 +3,60 @@
 #include <stdlib.h>
 #include <cstdio>
 #include <tremor/ivorbisfile.h>
+#include <malloc.h>
 
 #ifdef BUILD_SONIC_1
 #include "splash_sonic1.h"
+#include "overlay_sonic1.h"
 #else
 #include "splash_sonic2.h"
+#include "overlay_sonic2.h"
 #endif
 
+// Bottom screen: shows a picture by default; touching the screen toggles it with the text log.
+// The log console draws into logBuf (never straight onto the screen), so the text is kept while the
+// picture is shown and comes back intact.
+#define BOTTOM_PIXELS (320 * 240)
+static PrintConsole logConsole;
+static u16 *logBuf        = NULL;
+static bool overlayActive = false; // false: the bottom screen is not ours (software renderer in 320px mode)
+static bool showImage     = true;
+
+static void n3ds_PresentBottom()
+{
+	if (!overlayActive || !logBuf)
+		return;
+
+	u16 *fb = (u16 *)gfxGetFramebuffer(GFX_BOTTOM, GFX_LEFT, NULL, NULL);
+	memcpy(fb, showImage ? (const void *)OVERLAY_DATA : (const void *)logBuf, BOTTOM_PIXELS * sizeof(u16));
+	GSPGPU_FlushDataCache(fb, BOTTOM_PIXELS * sizeof(u16));
+}
+
 //system
+
+// The engine's static data is ~26MB, which leaves ~36MB on an Old 3DS (64MB mode). libctru splits that
+// equally between the normal heap (sfx, music, stage data) and the linear heap (GPU textures, audio buffers),
+// but the linear heap only needs ~10MB (4 palette textures of 2MB + buffers): give the rest to the normal heap.
+extern "C" {
+u32 __ctru_linear_heap_size = 10 * 1024 * 1024;
+extern u32 __ctru_heap_size;
+}
+
+unsigned n3ds_HeapUsedKB()
+{
+	struct mallinfo mi = mallinfo();
+	return (unsigned)((unsigned)mi.uordblks >> 10);
+}
+
+unsigned n3ds_HeapTotalKB() { return (unsigned)(__ctru_heap_size >> 10); }
+
+static bool traceEnabled = true;
+
 void n3ds_Trace(const char *msg, ...)
 {
+	if (!traceEnabled)
+		return;
+
 	char buf[0x200];
 	va_list args;
 	va_start(args, msg);
@@ -38,14 +82,28 @@ void n3ds_Init()
 	APT_SetAppCpuTimeLimit(30);
 
 	gfxInitDefault();
-	consoleInit(GFX_BOTTOM, NULL);
+
+	// Switches for finding problems without rebuilding: create these empty files on the SD card.
+	//   sdmc:/3ds/rsdk_nooverlay : bottom screen shows the plain log, as before the picture was added
+	//   sdmc:/3ds/rsdk_notrace   : no debug trace at all
+	bool noOverlay = access("sdmc:/3ds/rsdk_nooverlay", F_OK) == 0;
+	traceEnabled   = access("sdmc:/3ds/rsdk_notrace", F_OK) != 0;
+
+	logBuf = noOverlay ? NULL : (u16 *)calloc(BOTTOM_PIXELS, sizeof(u16));
+	consoleInit(GFX_BOTTOM, &logConsole);
+	if (logBuf) {
+		logConsole.frameBuffer = logBuf; // text goes to the buffer, n3ds_PresentBottom() copies it to the screen
+		overlayActive          = true;
+		showImage              = true;
+		n3ds_PresentBottom();
+	}
 	gfxSetWide(false);
 
 	{
 		FILE *f = fopen("sdmc:/3ds/rsdk_trace.txt", "w"); // new run, new trace
 		if (f) fclose(f);
 	}
-	n3ds_Trace("trace: n3ds_Init ok. app mem free %u KB, linear free %u KB", (unsigned)(osGetMemRegionFree(MEMREGION_APPLICATION) >> 10), (unsigned)(linearSpaceFree() >> 10));
+	n3ds_Trace("trace: n3ds_Init ok (overlay %s). heap %u KB, linear free %u KB", overlayActive ? "on" : "off", n3ds_HeapTotalKB(), (unsigned)(linearSpaceFree() >> 10));
 
 	//display splash screen
 	memcpy(gfxGetFramebuffer(GFX_TOP, GFX_LEFT, NULL, NULL), SPLASH_DATA, SPLASH_SIZE);
@@ -60,6 +118,12 @@ void n3ds_Exit()
 
 bool n3ds_MainLoop()
 {
+	// while the log is visible, show what has been printed since (about 10 times per second)
+	static int tick = 0;
+	if (overlayActive && !showImage && ++tick >= 6) {
+		tick = 0;
+		n3ds_PresentBottom();
+	}
 	return aptMainLoop();
 }
 
@@ -122,6 +186,10 @@ void n3ds_Warning(const char *msg, ...)
 	printf("%s\n", buf);
 	printf("\n(A) - Continue\n");
 
+	bool wasShowingImage = showImage;
+	showImage = false; // a warning must be readable
+	n3ds_PresentBottom();
+
 	while (aptMainLoop()) {
 		hidScanInput();
 		if (hidKeysHeld() & KEY_A)
@@ -129,6 +197,8 @@ void n3ds_Warning(const char *msg, ...)
 	}
 
 	consoleClear();
+	showImage = wasShowingImage;
+	n3ds_PresentBottom();
 }
 
 //video
@@ -170,6 +240,7 @@ void n3ds_SetScreenWidth(int xsize)
 			//bottom screen
 			screen_w = 320;
 			screen = GFX_BOTTOM;
+			overlayActive = false;
 			consoleClear();
 			consoleInit(GFX_TOP, NULL);
 		}
@@ -349,6 +420,7 @@ Sint16* n3ds_LoadWavMem(void* fileBuf, size_t size, size_t* len)
 		if (wh.BitsPerSample == 8)
 		{
 			out = (Sint16*)malloc(wh.Subchunk2Size * 2 * 2);
+			if (!out) { n3ds_Trace("trace: out of memory (wav %u bytes), heap %u KB", (unsigned)wh.Subchunk2Size * 4, n3ds_HeapUsedKB()); fclose(src); return NULL; }
 			*len = wh.Subchunk2Size * 2 * 2 / sizeof(Sint16);
 			
 			char b;
@@ -362,6 +434,7 @@ Sint16* n3ds_LoadWavMem(void* fileBuf, size_t size, size_t* len)
 		else if (wh.BitsPerSample == 16)
 		{
 			out = (Sint16*)malloc(wh.Subchunk2Size * 2);
+			if (!out) { n3ds_Trace("trace: out of memory (wav %u bytes), heap %u KB", (unsigned)wh.Subchunk2Size * 2, n3ds_HeapUsedKB()); fclose(src); return NULL; }
 			*len = wh.Subchunk2Size * 2 / sizeof(Sint16);
 			
 			Sint16 b;
@@ -382,6 +455,7 @@ Sint16* n3ds_LoadWavMem(void* fileBuf, size_t size, size_t* len)
 		else if (wh.BitsPerSample == 16)
 		{
 			out = (Sint16*)malloc(wh.Subchunk2Size);
+			if (!out) { n3ds_Trace("trace: out of memory (wav %u bytes), heap %u KB", (unsigned)wh.Subchunk2Size, n3ds_HeapUsedKB()); fclose(src); return NULL; }
 			*len = wh.Subchunk2Size / sizeof(Sint16);
 			fread(out, 1, wh.Subchunk2Size, src);
 		}
@@ -409,6 +483,11 @@ Sint16* n3ds_LoadOggMem(void* fileBuf, size_t size, size_t* len)
     long  samples  = (long)ov_pcm_total(&vf, -1);
     uint  audioLen = (Uint32)(samples * channels * 2);
     char* audioBuf = (char*)malloc(audioLen);
+    if (audioBuf == NULL) {
+        n3ds_Trace("trace: out of memory (ogg %u bytes), heap %u KB", (unsigned)audioLen, n3ds_HeapUsedKB());
+        ov_clear(&vf);
+        return NULL;
+    }
     
     char* buf = audioBuf;
     long toRead = audioLen;
@@ -428,6 +507,11 @@ Sint16* n3ds_LoadOggMem(void* fileBuf, size_t size, size_t* len)
     if (channels == 1) {
     	//convert mono to dual mono
         Sint16* convert = (Sint16*)malloc(audioLen * sizeof(Sint16));
+        if (convert == NULL) {
+            n3ds_Trace("trace: out of memory (ogg mono, %u bytes)", (unsigned)(audioLen * sizeof(Sint16)));
+            free(audioBuf);
+            return NULL;
+        }
         Sint16* in = (Sint16*)audioBuf;
         for (int i = 0; i < audioLen / sizeof(Sint16); i++) {
             convert[i*2]   = in[i];
@@ -473,6 +557,10 @@ static u32 buttons[] = {
 void n3ds_ScanInput()
 {
 	hidScanInput();
+	if (overlayActive && (hidKeysDown() & KEY_TOUCH)) {
+		showImage = !showImage;
+		n3ds_PresentBottom();
+	}
 	kDown = hidKeysHeld();
 }
 

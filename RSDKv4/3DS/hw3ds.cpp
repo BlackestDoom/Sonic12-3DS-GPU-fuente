@@ -751,8 +751,8 @@ void hw3ds_Present()
     C3D_FrameEnd(0);
     if (tr) TRACE("trace: frame %u FrameEnd ok", presentCount);
     else if (presentCount % 120 == 0 && presentCount <= 3600)
-        TRACE("trace: frame %u ok (verts %d idx %d segs %d runsets %d, linear free %u KB, app mem free %u KB)", presentCount, (int)gfxVertexSize,
-              (int)gfxIndexSize, segmentCount, runSetCount, (unsigned)(linearSpaceFree() >> 10), (unsigned)(osGetMemRegionFree(MEMREGION_APPLICATION) >> 10));
+        TRACE("trace: frame %u ok (verts %d idx %d segs %d runsets %d, linear free %u KB, heap %u of %u KB)", presentCount, (int)gfxVertexSize,
+              (int)gfxIndexSize, segmentCount, runSetCount, (unsigned)(linearSpaceFree() >> 10), n3ds_HeapUsedKB(), n3ds_HeapTotalKB());
     ++presentCount;
 }
 

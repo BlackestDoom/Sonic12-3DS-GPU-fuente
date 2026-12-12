@@ -577,8 +577,8 @@ void LoadStageFiles(void)
     char strBuffer[0x100];
 
 #if RETRO_PLATFORM == RETRO_3DS
-    n3ds_Trace("trace: LoadStageFiles list %d stage %d (app mem free %u KB, linear free %u KB)", activeStageList, stageListPosition,
-               (unsigned)(osGetMemRegionFree(MEMREGION_APPLICATION) >> 10), (unsigned)(linearSpaceFree() >> 10));
+    n3ds_Trace("trace: LoadStageFiles list %d stage %d (heap %u of %u KB, linear free %u KB)", activeStageList, stageListPosition, n3ds_HeapUsedKB(),
+               n3ds_HeapTotalKB(), (unsigned)(linearSpaceFree() >> 10));
 #endif
     StopAllSfx();
     if (!CheckCurrentStageFolder(stageListPosition)) {

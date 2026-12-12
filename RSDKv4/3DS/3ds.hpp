@@ -46,6 +46,10 @@ void n3ds_Trace(const char *msg, ...);
 // DSP that is already gone), the process is terminated after a few seconds instead of hanging the console.
 void n3ds_StartExitWatchdog();
 
+// Memory in use on the normal (malloc) heap and its total size, in KB (for the trace).
+unsigned n3ds_HeapUsedKB();
+unsigned n3ds_HeapTotalKB();
+
 //video
 void n3ds_InitGraphics();
 void n3ds_ExitGraphics();

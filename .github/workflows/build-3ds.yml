@@ -47,3 +47,16 @@ jobs:
         with:
           name: ${{ matrix.game }}-rev${{ matrix.rev }}
           path: out
+      - name: Reunir ELF y mapa (para analizar crashes)
+        if: always()
+        run: |
+          mkdir debug
+          cp ${{ matrix.game }}/*.elf debug/ 2>/dev/null || true
+          cp ${{ matrix.game }}/build/*.map debug/ 2>/dev/null || true
+          cp ${{ matrix.game }}/*.map debug/ 2>/dev/null || true
+          ls -la debug
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: debug-${{ matrix.game }}-rev${{ matrix.rev }}
+          path: debug

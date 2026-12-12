@@ -542,7 +542,12 @@ void RetroEngine::Run()
         }
 
         running = processEvents();
-        
+
+        // The app is being closed: the GPU is no longer ours, drawing now would block forever
+        // (the "closing application" loop of the HOME menu).
+        if (!running)
+            break;
+
         while (fullspeed || frameDelta >= msPerFrame)
         {
         #if RETRO_HARDWARE_RENDER
@@ -639,7 +644,9 @@ void RetroEngine::Run()
 #endif
     ReleaseAudioDevice();
     #if RETRO_PLATFORM == RETRO_3DS
+        n3ds_Trace("trace: shutdown, audio");
         n3ds_ExitAudio();
+        n3ds_Trace("trace: shutdown, video");
     #endif
     ReleaseRenderDevice();
 #if !RETRO_USE_ORIGINAL_CODE

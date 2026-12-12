@@ -394,8 +394,8 @@ void hw3ds_Init()
 void hw3ds_Exit()
 {
     TRACE("trace: hw3ds_Exit begin");
-    C3D_FrameSync(); // the GPU may still be reading the buffers below
-    gspWaitForVBlank();
+    if (gspHasGpuRight())
+        C3D_FrameSync(); // the GPU may still be reading the buffers below (never wait if we lost the GPU)
     hw3ds_FreeSavedLists();
     for (int p = 0; p < PALETTE_COUNT; ++p) {
         if (palTex[p].allocated)
@@ -675,6 +675,8 @@ static uint presentCount = 0;
 
 void hw3ds_Present()
 {
+    if (!gspHasGpuRight())
+        return; // suspended or closing: any GPU wait would never return
     const bool tr = presentCount < 6;
     if (tr) TRACE("trace: frame %u begin (verts %d idx %d)", presentCount, (int)gfxVertexSize, (int)gfxIndexSize);
     // Waits for the GPU to finish the previous frame, so the buffers below are free to be rewritten

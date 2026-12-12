@@ -545,6 +545,16 @@ void RetroEngine::Run()
         
         while (fullspeed || frameDelta >= msPerFrame)
         {
+        #if RETRO_HARDWARE_RENDER
+            // Every logic step builds its own quad list. The stage loop resets it itself, but the decomp
+            // menus never did (the software renderer just draws over the framebuffer), so the list filled
+            // up with copies of old frames and newer quads (selection, last entries) were dropped.
+            gfxVertexSize       = 0;
+            gfxIndexSize        = 0;
+            gfxVertexSizeOpaque = 0;
+            gfxIndexSizeOpaque  = 0;
+            HW3DS_LIST_RESET();
+        #endif
             ProcessInput();
 
             if (!masterPaused)

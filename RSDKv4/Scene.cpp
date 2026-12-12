@@ -576,6 +576,10 @@ void LoadStageFiles(void)
     int scriptID     = 1;
     char strBuffer[0x100];
 
+#if RETRO_PLATFORM == RETRO_3DS
+    n3ds_Trace("trace: LoadStageFiles list %d stage %d (app mem free %u KB, linear free %u KB)", activeStageList, stageListPosition,
+               (unsigned)(osGetMemRegionFree(MEMREGION_APPLICATION) >> 10), (unsigned)(linearSpaceFree() >> 10));
+#endif
     StopAllSfx();
     if (!CheckCurrentStageFolder(stageListPosition)) {
         printLog("Loading Scene %s - %s", stageListNames[activeStageList], stageList[activeStageList][stageListPosition].name);

@@ -13,7 +13,7 @@ jobs:
         game: [Sonic1Decomp.3DS, Sonic2Decomp.3DS]
         rev: [0, 1]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Dependencias del sistema
         run: |
           apt-get update && apt-get install -y git unzip curl
@@ -42,7 +42,7 @@ jobs:
           mkdir out
           cp ${{ matrix.game }}/*.3dsx ${{ matrix.game }}/*.cia out/ 2>/dev/null || true
           ls -la out
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: ${{ matrix.game }}-rev${{ matrix.rev }}

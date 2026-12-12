@@ -28,6 +28,9 @@ void hw3ds_LinePalettesChanged();
 // Called by UpdateHardwareTextures() once texBuffer holds the palette *indices* of the atlas.
 void hw3ds_SetAtlas(const unsigned char *linearIndices);
 
+// Counts one logic step (for the performance trace).
+void hw3ds_CountLogicStep();
+
 // Draws the current poly lists to the top screen and presents the frame.
 void hw3ds_Present();
 

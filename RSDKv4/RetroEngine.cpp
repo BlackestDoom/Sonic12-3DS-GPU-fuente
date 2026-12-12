@@ -550,17 +550,22 @@ void RetroEngine::Run()
 
         while (fullspeed || frameDelta >= msPerFrame)
         {
+            ProcessInput();
+
         #if RETRO_HARDWARE_RENDER
             // Every logic step builds its own quad list. The stage loop resets it itself, but the decomp
             // menus never did (the software renderer just draws over the framebuffer), so the list filled
             // up with copies of old frames and newer quads (selection, last entries) were dropped.
-            gfxVertexSize       = 0;
-            gfxIndexSize        = 0;
-            gfxVertexSizeOpaque = 0;
-            gfxIndexSizeOpaque  = 0;
-            HW3DS_LIST_RESET();
+            // Not when the pause menu is about to be created: it keeps the last frame's list as its background.
+            hw3ds_CountLogicStep();
+            if (Engine.gameMode != ENGINE_INITPAUSE) {
+                gfxVertexSize       = 0;
+                gfxIndexSize        = 0;
+                gfxVertexSizeOpaque = 0;
+                gfxIndexSizeOpaque  = 0;
+                HW3DS_LIST_RESET();
+            }
         #endif
-            ProcessInput();
 
             if (!masterPaused)
                 ProcessNativeObjects();

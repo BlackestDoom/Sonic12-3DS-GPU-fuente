@@ -56,6 +56,7 @@ struct PaletteTexture {
     uint lastSyncFrame;
     C3D_Tex tex;
     ushort baked[PALETTE_SIZE];
+    uint usedMask[BLOCK_WORDS]; // blocks of the texture that hold (non transparent) data from the last full bake
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -74,6 +75,12 @@ static HWDrawVertex *vboMask = NULL;
 static PaletteTexture palTex[PALETTE_COUNT];
 static byte *atlasIndex = NULL;                // palette index per texel, in GPU (swizzled) order
 static uint blockMask[PALETTE_SIZE][BLOCK_WORDS]; // which blocks contain each colour index
+static uint blockUsed[BLOCK_WORDS];                // blocks of the atlas with anything in them (incl. the white square)
+
+// --- timing (reported to the trace every PERF_INTERVAL presents)
+#define PERF_INTERVAL 300
+static u64 perfLastEnd = 0, perfLogic = 0, perfWait = 0, perfBake = 0, perfSubmit = 0, perfEnd = 0;
+static uint perfFrames = 0, perfFullBakes = 0, perfPartialBakes = 0, perfBlocks = 0, perfVerts = 0, perfSteps = 0, perfSegs = 0, perfVerts3D = 0;
 static uint whiteTexels[TILE_SIZE * TILE_SIZE];    // swizzled offsets of the plain white 16x16 square
 static bool atlasLoaded = false;
 static uint hwFrameCounter = 1;
@@ -201,13 +208,30 @@ static void PushState()
 // ---------------------------------------------------------------------------------------------
 // Palette textures
 // ---------------------------------------------------------------------------------------------
-static void FlushRange(void *base, uint firstTexel, uint lastTexel)
+// Flushes the CPU cache for the blocks set in `blocks`, merging blocks that are close together.
+static void FlushBlocks(ushort *dst, const uint *blocks)
 {
-    if (lastTexel < firstTexel)
-        return;
-    GSPGPU_FlushDataCache((ushort *)base + firstTexel, (lastTexel - firstTexel + 1) * sizeof(ushort));
+    int runStart = -1, lastBlock = -1;
+    for (int w = 0; w < BLOCK_WORDS; ++w) {
+        uint bits = blocks[w];
+        while (bits) {
+            int b = (w << 5) + __builtin_ctz(bits);
+            bits &= bits - 1;
+            if (runStart >= 0 && b - lastBlock > 16) {
+                GSPGPU_FlushDataCache(dst + runStart * BLOCK_TEXELS, (lastBlock - runStart + 1) * BLOCK_TEXELS * sizeof(ushort));
+                runStart = -1;
+            }
+            if (runStart < 0)
+                runStart = b;
+            lastBlock = b;
+        }
+    }
+    if (runStart >= 0)
+        GSPGPU_FlushDataCache(dst + runStart * BLOCK_TEXELS, (lastBlock - runStart + 1) * BLOCK_TEXELS * sizeof(ushort));
 }
 
+// Writes the whole atlas through palette p, but only the blocks that contain something
+// (the rest of the texture is kept at 0 = transparent).
 static void FullBake(int p)
 {
     PaletteTexture *pt = &palTex[p];
@@ -216,18 +240,36 @@ static void FullBake(int p)
     for (int c = 1; c < PALETTE_SIZE; ++c) lut[c] = fullPalette[p][c] | 1;
     memcpy(pt->baked, lut, sizeof(lut));
 
-    ushort *dst     = (ushort *)pt->tex.data;
-    const byte *src = atlasIndex;
-    for (int i = 0; i < ATLAS_TEXELS; i += 4) {
-        dst[i + 0] = lut[src[i + 0]];
-        dst[i + 1] = lut[src[i + 1]];
-        dst[i + 2] = lut[src[i + 2]];
-        dst[i + 3] = lut[src[i + 3]];
+    ushort *dst = (ushort *)pt->tex.data;
+    uint touched[BLOCK_WORDS];
+    for (int w = 0; w < BLOCK_WORDS; ++w) {
+        touched[w] = blockUsed[w] | pt->usedMask[w]; // also clear what was used before but isn't any more
+        uint bits  = touched[w];
+        while (bits) {
+            int b = (w << 5) + __builtin_ctz(bits);
+            bits &= bits - 1;
+
+            ushort *out = &dst[b * BLOCK_TEXELS];
+            if (blockUsed[w] & (1u << (b & 31))) {
+                const byte *src = &atlasIndex[b * BLOCK_TEXELS];
+                for (int i = 0; i < BLOCK_TEXELS; i += 4) {
+                    out[i + 0] = lut[src[i + 0]];
+                    out[i + 1] = lut[src[i + 1]];
+                    out[i + 2] = lut[src[i + 2]];
+                    out[i + 3] = lut[src[i + 3]];
+                }
+            }
+            else {
+                memset(out, 0, BLOCK_TEXELS * sizeof(ushort));
+            }
+        }
+        pt->usedMask[w] = blockUsed[w];
     }
     for (int i = 0; i < TILE_SIZE * TILE_SIZE; ++i) dst[whiteTexels[i]] = 0xFFFF;
 
-    FlushRange(dst, 0, ATLAS_TEXELS - 1);
+    FlushBlocks(dst, touched);
     pt->valid = true;
+    ++perfFullBakes;
 }
 
 static void SyncPalette(int p)
@@ -247,21 +289,23 @@ static void SyncPalette(int p)
     if (!changeCount)
         return;
 
-    if (changeCount > 160) {
-        FullBake(p);
-        return;
-    }
-
     uint blocks[BLOCK_WORDS];
     memset(blocks, 0, sizeof(blocks));
+    uint blockCount = 0;
     for (int c = 1; c < PALETTE_SIZE; ++c) {
         if (changed[c]) {
             for (int w = 0; w < BLOCK_WORDS; ++w) blocks[w] |= blockMask[c][w];
         }
     }
+    for (int w = 0; w < BLOCK_WORDS; ++w) blockCount += __builtin_popcount(blocks[w]);
+
+    // rewriting most of the used blocks anyway: do it in one go
+    if (changeCount > 160 || blockCount > BLOCK_COUNT / 2) {
+        FullBake(p);
+        return;
+    }
 
     ushort *dst = (ushort *)pt->tex.data;
-    uint first = ATLAS_TEXELS, last = 0;
     for (int w = 0; w < BLOCK_WORDS; ++w) {
         uint bits = blocks[w];
         while (bits) {
@@ -276,15 +320,13 @@ static void SyncPalette(int p)
                 if (changed[idx])
                     out[i] = lut[idx];
             }
-            if (base < first)
-                first = base;
-            if (base + BLOCK_TEXELS - 1 > last)
-                last = base + BLOCK_TEXELS - 1;
         }
     }
     // the white square only uses index 0, which never changes, so it needs no fix-up here
     memcpy(pt->baked, lut, sizeof(lut));
-    FlushRange(dst, first, last);
+    FlushBlocks(dst, blocks);
+    ++perfPartialBakes;
+    perfBlocks += blockCount;
 }
 
 // Returns the texture to use for palette p (palette 0 if p could not be created)
@@ -308,16 +350,21 @@ static int PreparePalette(int p)
         C3D_TexSetWrap(&pt->tex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
         pt->allocated = true;
         pt->valid     = false;
+        memset(pt->tex.data, 0, ATLAS_TEXELS * sizeof(ushort));
+        GSPGPU_FlushDataCache(pt->tex.data, ATLAS_TEXELS * sizeof(ushort));
+        memset(pt->usedMask, 0, sizeof(pt->usedMask));
         TRACE("trace: palette texture %d allocated (linear free %u KB)", p, (unsigned)(linearSpaceFree() >> 10));
     }
 
     if (pt->lastSyncFrame != hwFrameCounter) {
         pt->lastSyncFrame = hwFrameCounter;
         if (atlasLoaded) {
+            u64 t0 = svcGetSystemTick();
             if (!pt->valid)
                 FullBake(p);
             else
                 SyncPalette(p);
+            perfBake += svcGetSystemTick() - t0;
         }
     }
     return p;
@@ -483,6 +530,13 @@ void hw3ds_SetAtlas(const byte *linearIndices)
             uint block      = off / BLOCK_TEXELS;
             blockMask[idx][block >> 5] |= 1u << (block & 31);
         }
+    }
+    memset(blockUsed, 0, sizeof(blockUsed));
+    for (int c = 1; c < PALETTE_SIZE; ++c)
+        for (int w = 0; w < BLOCK_WORDS; ++w) blockUsed[w] |= blockMask[c][w];
+    for (int i = 0; i < TILE_SIZE * TILE_SIZE; ++i) {
+        uint block = whiteTexels[i] / BLOCK_TEXELS;
+        blockUsed[block >> 5] |= 1u << (block & 31);
     }
     atlasLoaded = true;
     TRACE("trace: atlas set");
@@ -683,10 +737,15 @@ void hw3ds_Present()
 {
     if (!gspHasGpuRight())
         return; // suspended or closing: any GPU wait would never return
+    const u64 tEnter = svcGetSystemTick();
+    if (perfLastEnd)
+        perfLogic += tEnter - perfLastEnd;
     const bool tr = presentCount < 6;
     if (tr) TRACE("trace: frame %u begin (verts %d idx %d)", presentCount, (int)gfxVertexSize, (int)gfxIndexSize);
     // Waits for the GPU to finish the previous frame, so the buffers below are free to be rewritten
     C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+    const u64 tBegun = svcGetSystemTick();
+    perfWait += tBegun - tEnter;
     if (tr) TRACE("trace: frame %u FrameBegin ok", presentCount);
     ++hwFrameCounter;
     boundBlend   = -1;
@@ -715,7 +774,7 @@ void hw3ds_Present()
     }
 
     // first seconds: dark purple instead of black, so it is obvious the GPU output works
-    C3D_RenderTargetClear(topTarget, C3D_CLEAR_ALL, presentCount < 240 ? 0x300030FF : 0x000000FF, 0);
+    C3D_RenderTargetClear(topTarget, C3D_CLEAR_COLOR, presentCount < 240 ? 0x300030FF : 0x000000FF, 0);
     C3D_FrameDrawOn(topTarget);
 
     int viewW = SCREEN_XSIZE < TOP_WIDTH ? SCREEN_XSIZE : TOP_WIDTH;
@@ -748,13 +807,37 @@ void hw3ds_Present()
     }
 
     if (tr) TRACE("trace: frame %u draws queued (%d segments)", presentCount, segmentCount);
+    const u64 tQueued = svcGetSystemTick();
+    perfSubmit += tQueued - tBegun;
     C3D_FrameEnd(0);
+    perfEnd += svcGetSystemTick() - tQueued;
     if (tr) TRACE("trace: frame %u FrameEnd ok", presentCount);
     else if (presentCount % 120 == 0 && presentCount <= 3600)
         TRACE("trace: frame %u ok (verts %d idx %d segs %d runsets %d, linear free %u KB, heap %u of %u KB)", presentCount, (int)gfxVertexSize,
               (int)gfxIndexSize, segmentCount, runSetCount, (unsigned)(linearSpaceFree() >> 10), n3ds_HeapUsedKB(), n3ds_HeapTotalKB());
     ++presentCount;
+
+    perfVerts += gfxVertexSize;
+    perfSegs += segmentCount;
+    perfVerts3D += (render3DEnabled && indexSize3D > 0) ? vertexSize3D : 0;
+    ++perfFrames;
+    if (perfFrames >= PERF_INTERVAL) {
+        // averages per presented frame, in tenths of a millisecond. submit includes baking.
+        const u64 T = 268112; // ticks per millisecond
+        u64 n       = perfFrames;
+        TRACE("trace: perf @%u: logic %u.%u wait %u.%u submit %u.%u (bake %u.%u) end %u.%u ms | steps/frame %u.%u verts %u (3d %u) segs %u | bakes full %u partial %u blocks %u",
+              presentCount, (uint)(perfLogic * 10 / T / n / 10), (uint)(perfLogic * 10 / T / n % 10), (uint)(perfWait * 10 / T / n / 10),
+              (uint)(perfWait * 10 / T / n % 10), (uint)(perfSubmit * 10 / T / n / 10), (uint)(perfSubmit * 10 / T / n % 10),
+              (uint)(perfBake * 10 / T / n / 10), (uint)(perfBake * 10 / T / n % 10), (uint)(perfEnd * 10 / T / n / 10),
+              (uint)(perfEnd * 10 / T / n % 10), (uint)(perfSteps * 10 / n / 10), (uint)(perfSteps * 10 / n % 10), (uint)(perfVerts / n),
+              (uint)(perfVerts3D / n), (uint)(perfSegs / n), perfFullBakes, perfPartialBakes, perfBlocks);
+        perfLogic = perfWait = perfBake = perfSubmit = perfEnd = 0;
+        perfFrames = perfFullBakes = perfPartialBakes = perfBlocks = perfVerts = perfSteps = perfSegs = perfVerts3D = 0;
+    }
+    perfLastEnd = svcGetSystemTick();
 }
+
+void hw3ds_CountLogicStep() { ++perfSteps; }
 
 // ---------------------------------------------------------------------------------------------
 // Pause menu helpers

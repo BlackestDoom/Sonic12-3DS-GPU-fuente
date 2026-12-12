@@ -4,7 +4,7 @@
 RSDKContainer rsdkContainer;
 
 char fileName[0x100];
-byte fileBuffer[0x2000];
+byte fileBuffer[FILE_BUFFER_SIZE];
 int fileSize          = 0;
 int vFileSize         = 0;
 int readPos           = 0;
@@ -220,6 +220,9 @@ bool LoadFile(const char *filePath, FileInfo *fileInfo)
 
             packID      = file->packID;
             cFileHandle = fOpen(rsdkContainer.packNames[file->packID], "rb");
+#if RETRO_PLATFORM == RETRO_3DS
+            setvbuf(cFileHandle, NULL, _IOFBF, FILE_BUFFER_SIZE);
+#endif
             fSeek(cFileHandle, 0, SEEK_END);
             fileSize = (int)fTell(cFileHandle);
 
@@ -275,6 +278,9 @@ bool LoadFile(const char *filePath, FileInfo *fileInfo)
             printLog("Couldn't load file '%s'", filePath);
             return false;
         }
+#if RETRO_PLATFORM == RETRO_3DS
+        setvbuf(cFileHandle, NULL, _IOFBF, FILE_BUFFER_SIZE);
+#endif
         virtualFileOffset = 0;
         fSeek(cFileHandle, 0, SEEK_END);
         fileInfo->fileSize = (int)fTell(cFileHandle);
@@ -393,11 +399,19 @@ void FileRead(void *dest, int size)
         }
         else {
             while (size > 0) {
-                if (bufferPosition == readSize)
+                if (bufferPosition == readSize) {
                     FillFileBuffer();
+                    if (readSize <= 0)
+                        break; // end of file: the rest stays zeroed
+                }
 
-                *data++ = fileBuffer[bufferPosition++];
-                size--;
+                int chunk = readSize - bufferPosition;
+                if (chunk > size)
+                    chunk = size;
+                memcpy(data, &fileBuffer[bufferPosition], chunk);
+                bufferPosition += chunk;
+                data += chunk;
+                size -= chunk;
             }
         }
     }

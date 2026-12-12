@@ -317,18 +317,26 @@ void sort3DDrawList()
         drawList3D[i].faceID = i;
     }
 
-    for (int i = 0; i < faceCount; ++i) {
-        for (int j = faceCount - 1; j > i; --j) {
-            if (drawList3D[j].depth > drawList3D[j - 1].depth) {
-                int faceID               = drawList3D[j].faceID;
-                int depth                = drawList3D[j].depth;
-                drawList3D[j].faceID     = drawList3D[j - 1].faceID;
-                drawList3D[j].depth      = drawList3D[j - 1].depth;
-                drawList3D[j - 1].faceID = faceID;
-                drawList3D[j - 1].depth  = depth;
-            }
+    // Stable merge sort, farthest face first. Same order the old O(n^2) bubble sort produced
+    // (equal depths keep their original order), but ~50x cheaper with hundreds of faces.
+    static DrawListEntry3D tmp[FACEBUFFER_SIZE];
+    DrawListEntry3D *src = drawList3D, *dst = tmp;
+    for (int width = 1; width < faceCount; width <<= 1) {
+        for (int lo = 0; lo < faceCount; lo += width << 1) {
+            int mid = lo + width < faceCount ? lo + width : faceCount;
+            int hi  = lo + (width << 1) < faceCount ? lo + (width << 1) : faceCount;
+            int l = lo, r = mid, o = lo;
+            while (l < mid && r < hi)
+                dst[o++] = (src[r].depth > src[l].depth) ? src[r++] : src[l++];
+            while (l < mid) dst[o++] = src[l++];
+            while (r < hi) dst[o++] = src[r++];
         }
+        DrawListEntry3D *t = src;
+        src = dst;
+        dst = t;
     }
+    if (src != drawList3D)
+        memcpy(drawList3D, src, faceCount * sizeof(DrawListEntry3D));
 }
 void draw3DScene(int spriteSheetID)
 {

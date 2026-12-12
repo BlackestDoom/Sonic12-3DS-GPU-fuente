@@ -244,7 +244,9 @@ void RemoveGraphicsFile(const char *filePath, int sheetID)
         StrCopy(gfxSurface[sheetID].fileName, "");
         int dataPosStart = gfxSurface[sheetID].dataPosition;
         int dataPosEnd   = gfxSurface[sheetID].dataPosition + gfxSurface[sheetID].height * gfxSurface[sheetID].width;
-        for (int i = GFXDATA_MAX - dataPosEnd; i > 0; --i) graphicData[dataPosStart++] = graphicData[dataPosEnd++];
+        // only the sheets after this one hold data: move that, not the whole 4MB buffer
+        if (gfxDataPosition > dataPosEnd)
+            memmove(&graphicData[dataPosStart], &graphicData[dataPosEnd], gfxDataPosition - dataPosEnd);
         gfxDataPosition -= gfxSurface[sheetID].height * gfxSurface[sheetID].width;
         for (int i = 0; i < SURFACE_MAX; ++i) {
             if (gfxSurface[i].dataPosition > gfxSurface[sheetID].dataPosition)
@@ -255,9 +257,6 @@ void RemoveGraphicsFile(const char *filePath, int sheetID)
 
 int LoadBMPFile(const char *filePath, byte sheetID)
 {
-#if RETRO_PLATFORM == RETRO_3DS
-    n3ds_Trace("trace: LoadBMPFile %s", filePath);
-#endif
     FileInfo info;
     if (LoadFile(filePath, &info)) {
         GFXSurface *surface = &gfxSurface[sheetID];
@@ -288,11 +287,8 @@ int LoadBMPFile(const char *filePath, byte sheetID)
         surface->dataPosition = gfxDataPosition;
         byte *gfxData         = &graphicData[surface->dataPosition + surface->width * (surface->height - 1)];
         for (int y = 0; y < surface->height; ++y) {
-            for (int x = 0; x < surface->width; ++x) {
-                FileRead(&fileBuffer, 1);
-                *gfxData++ = fileBuffer;
-            }
-            gfxData -= 2 * surface->width;
+            FileRead(gfxData, surface->width);
+            gfxData -= surface->width;
         }
         gfxDataPosition += surface->height * surface->width;
 #if RETRO_HARDWARE_RENDER && RETRO_PLATFORM == RETRO_3DS
@@ -320,9 +316,6 @@ int LoadBMPFile(const char *filePath, byte sheetID)
 }
 int LoadGIFFile(const char *filePath, byte sheetID)
 {
-#if RETRO_PLATFORM == RETRO_3DS
-    n3ds_Trace("trace: LoadGIFFile %s", filePath);
-#endif
     FileInfo info;
     if (LoadFile(filePath, &info)) {
         GFXSurface *surface = &gfxSurface[sheetID];
@@ -404,9 +397,6 @@ int LoadGIFFile(const char *filePath, byte sheetID)
 }
 int LoadPVRFile(const char *filePath, byte sheetID)
 {
-#if RETRO_PLATFORM == RETRO_3DS
-    n3ds_Trace("trace: LoadPVRFile %s", filePath);
-#endif
     // ONLY READS "PVRTC 2bpp RGB" PVR FILES
     FileInfo info;
     if (LoadFile(filePath, &info)) {

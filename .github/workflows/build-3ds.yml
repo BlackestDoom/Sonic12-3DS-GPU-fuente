@@ -40,7 +40,7 @@ jobs:
       - name: Reunir
         run: |
           mkdir out
-          cp ${{ matrix.game }}/*.3dsx ${{ matrix.game }}/*.cia out/ 2>/dev/null || true
+          cp ${{ matrix.game }}/*.cia out/ 2>/dev/null || true
           ls -la out
       - uses: actions/upload-artifact@v6
         if: always()

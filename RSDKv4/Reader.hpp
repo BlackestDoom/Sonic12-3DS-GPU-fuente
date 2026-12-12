@@ -76,7 +76,12 @@ struct RSDKContainer {
 extern RSDKContainer rsdkContainer;
 
 extern char fileName[0x100];
-extern byte fileBuffer[0x2000];
+#if RETRO_PLATFORM == RETRO_3DS
+#define FILE_BUFFER_SIZE (0x8000) // fewer, bigger SD card reads
+#else
+#define FILE_BUFFER_SIZE (0x2000)
+#endif
+extern byte fileBuffer[FILE_BUFFER_SIZE];
 extern int fileSize;
 extern int vFileSize;
 extern int readPos;
@@ -138,8 +143,8 @@ void FileSkip(int count);
 
 inline size_t FillFileBuffer()
 {
-    if (readPos + 0x2000 <= fileSize)
-        readSize = 0x2000;
+    if (readPos + FILE_BUFFER_SIZE <= fileSize)
+        readSize = FILE_BUFFER_SIZE;
     else
         readSize = fileSize - readPos;
 

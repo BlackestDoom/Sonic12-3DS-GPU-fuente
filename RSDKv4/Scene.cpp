@@ -577,6 +577,7 @@ void LoadStageFiles(void)
     char strBuffer[0x100];
 
 #if RETRO_PLATFORM == RETRO_3DS
+    u64 loadStart = osGetTime();
     n3ds_Trace("trace: LoadStageFiles list %d stage %d (heap %u of %u KB, linear free %u KB)", activeStageList, stageListPosition, n3ds_HeapUsedKB(),
                n3ds_HeapTotalKB(), (unsigned)(linearSpaceFree() >> 10));
 #endif
@@ -808,6 +809,9 @@ void LoadStageFiles(void)
     LoadActLayout();
     Init3DFloorBuffer(0);
     ProcessStartupObjects();
+#if RETRO_PLATFORM == RETRO_3DS
+    n3ds_Trace("trace: LoadStageFiles done in %u ms", (unsigned)(osGetTime() - loadStart));
+#endif
 }
 int LoadActFile(const char *ext, int stageID, FileInfo *info)
 {

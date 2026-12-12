@@ -51,6 +51,16 @@ unsigned n3ds_HeapUsedKB()
 unsigned n3ds_HeapTotalKB() { return (unsigned)(__ctru_heap_size >> 10); }
 
 static bool traceEnabled = true;
+static bool loadingScreen = false; // while true the bottom screen shows the "loading" message, so the trace is not printed there
+
+#define APP_VERSION_STR "0.0.1"
+#ifdef BUILD_SONIC_1
+#define TRACE_PATH "sdmc:/3ds/rsdk_trace_s01.txt"
+#define GAME_NAME  "Sonic the Hedgehog 1"
+#else
+#define TRACE_PATH "sdmc:/3ds/rsdk_trace_s02.txt"
+#define GAME_NAME  "Sonic the Hedgehog 2"
+#endif
 
 void n3ds_Trace(const char *msg, ...)
 {
@@ -63,8 +73,9 @@ void n3ds_Trace(const char *msg, ...)
 	vsnprintf(buf, sizeof(buf), msg, args);
 	va_end(args);
 
-	printf("%s\n", buf);
-	FILE *f = fopen("sdmc:/3ds/rsdk_trace.txt", "a");
+	if (!loadingScreen)
+		printf("%s\n", buf);
+	FILE *f = fopen(TRACE_PATH, "a");
 	if (f) {
 		fprintf(f, "%s\n", buf);
 		fclose(f);
@@ -100,9 +111,18 @@ void n3ds_Init()
 	gfxSetWide(false);
 
 	{
-		FILE *f = fopen("sdmc:/3ds/rsdk_trace.txt", "w"); // new run, new trace
+		FILE *f = fopen(TRACE_PATH, "w"); // new run, new trace
 		if (f) fclose(f);
 	}
+	if (overlayActive) {
+		// "loading" message until the engine reaches its main loop
+		loadingScreen = true;
+		showImage     = false;
+		consoleClear();
+		printf("\n\n\n\n\n\n\n\n\n    %s\n    v%s\n\n    Cargando, por favor espera...\n    Loading, please wait...\n", GAME_NAME, APP_VERSION_STR);
+		n3ds_PresentBottom();
+	}
+	n3ds_Trace("trace: %s v%s", GAME_NAME, APP_VERSION_STR);
 	n3ds_Trace("trace: n3ds_Init ok (overlay %s). heap %u KB, linear free %u KB", overlayActive ? "on" : "off", n3ds_HeapTotalKB(), (unsigned)(linearSpaceFree() >> 10));
 
 	//display splash screen
@@ -120,6 +140,12 @@ bool n3ds_MainLoop()
 {
 	// while the log is visible, show what has been printed since (about 10 times per second)
 	static int tick = 0;
+	if (loadingScreen) {
+		loadingScreen = false;
+		consoleClear();
+		showImage = true;
+		n3ds_PresentBottom();
+	}
 	if (overlayActive && !showImage && ++tick >= 6) {
 		tick = 0;
 		n3ds_PresentBottom();

@@ -38,7 +38,7 @@ int n3ds_GetLanguage();
 
 void n3ds_Warning(const char *msg, ...);
 
-// Debug trace: prints to the bottom screen and appends to sdmc:/3ds/rsdk_trace.txt (flushed every line,
+// Debug trace: prints to the bottom screen and appends to sdmc:/3ds/rsdk_trace_s01.txt (s02 for Sonic 2) (flushed every line,
 // so it survives a crash or freeze).
 void n3ds_Trace(const char *msg, ...);
 

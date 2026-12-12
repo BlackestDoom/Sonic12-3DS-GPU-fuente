@@ -72,6 +72,7 @@ static HWDrawVertex3D *vbo3D = NULL;
 static ushort *ibo         = NULL;
 static HWDrawVertex *vboMask = NULL;
 
+#define MAX_LIVE_PALETTES 3
 static PaletteTexture palTex[PALETTE_COUNT];
 static byte *atlasIndex = NULL;                // palette index per texel, in GPU (swizzled) order
 static uint blockMask[PALETTE_SIZE][BLOCK_WORDS]; // which blocks contain each colour index
@@ -337,12 +338,32 @@ static int PreparePalette(int p)
 
     PaletteTexture *pt = &palTex[p];
     if (!pt->allocated) {
-        if (pt->failed)
-            return p == 0 ? 0 : PreparePalette(0);
+        // Each palette texture is 2MB of linear memory, and the Old 3DS has very little of it.
+        // Keep at most MAX_LIVE_PALETTES alive and always leave headroom for the GPU/audio, evicting
+        // the least recently used one (never palette 0, never one used this frame).
+        const uint LINEAR_HEADROOM = 1536u * 1024u;
+        for (;;) {
+            int live = 0, victim = -1;
+            for (int q = 0; q < PALETTE_COUNT; ++q) {
+                if (!palTex[q].allocated) continue;
+                ++live;
+                if (q != 0 && palTex[q].lastSyncFrame != hwFrameCounter && (victim < 0 || palTex[q].lastSyncFrame < palTex[victim].lastSyncFrame))
+                    victim = q;
+            }
+            bool roomy = live < MAX_LIVE_PALETTES && linearSpaceFree() >= ATLAS_TEXELS * sizeof(ushort) + LINEAR_HEADROOM;
+            if (roomy) break;
+            if (victim < 0) {
+                TRACE("trace: no room for palette %d texture, using palette 0 (linear free %u KB)", p, (unsigned)(linearSpaceFree() >> 10));
+                return p == 0 ? 0 : PreparePalette(0);
+            }
+            TRACE("trace: evicting palette texture %d for %d", victim, p);
+            C3D_TexDelete(&palTex[victim].tex);
+            palTex[victim].allocated = false;
+            palTex[victim].valid     = false;
+        }
 
         C3D_TexInitParams params = { (u16)ATLAS_SIZE, (u16)ATLAS_SIZE, 0, GPU_RGBA5551, GPU_TEX_2D, false };
         if (!C3D_TexInitWithParams(&pt->tex, NULL, params)) {
-            pt->failed = true;
             printLog("hw3ds: not enough memory for palette %d texture", p);
             return p == 0 ? 0 : PreparePalette(0);
         }

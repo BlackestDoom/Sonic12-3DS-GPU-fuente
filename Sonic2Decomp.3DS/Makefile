@@ -54,7 +54,7 @@ INCLUDES	:=	../RSDKv4/ \
 #GFXBUILD	:=	$(ROMFS)/gfx
 
 APP_TITLE		:= Sonic the Hedgehog 2
-APP_DESCRIPTION := Retro Engine v4 Decompilation
+APP_DESCRIPTION := Retro Engine v4 Decompilation v0.0.1
 APP_AUTHOR		:= SEGA
 
 ICON 		:= banner/icon.png
@@ -231,7 +231,7 @@ $(TARGET).smdh: $(ICON)
 
 cia: $(BUILD) $(BANNER)
 	@$(MAKE) --no-print-directory -C $(BUILD) -f $(CURDIR)/Makefile
-	@makerom -f cia -target t -exefslogo -o $(TARGET).cia -elf $(TARGET).elf -rsf $(CIA_RSF) -banner $(BANNER) -icon $(CIA_SMDH)
+	@makerom -f cia -target t -exefslogo -o $(TARGET).cia -elf $(TARGET).elf -rsf $(CIA_RSF) -banner $(BANNER) -icon $(CIA_SMDH) -major 0 -minor 0 -micro 1
 	@echo built ... $(TARGET).cia
 
 #---------------------------------------------------------------------------------

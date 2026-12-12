@@ -255,6 +255,9 @@ void RemoveGraphicsFile(const char *filePath, int sheetID)
 
 int LoadBMPFile(const char *filePath, byte sheetID)
 {
+#if RETRO_PLATFORM == RETRO_3DS
+    n3ds_Trace("trace: LoadBMPFile %s", filePath);
+#endif
     FileInfo info;
     if (LoadFile(filePath, &info)) {
         GFXSurface *surface = &gfxSurface[sheetID];
@@ -317,6 +320,9 @@ int LoadBMPFile(const char *filePath, byte sheetID)
 }
 int LoadGIFFile(const char *filePath, byte sheetID)
 {
+#if RETRO_PLATFORM == RETRO_3DS
+    n3ds_Trace("trace: LoadGIFFile %s", filePath);
+#endif
     FileInfo info;
     if (LoadFile(filePath, &info)) {
         GFXSurface *surface = &gfxSurface[sheetID];
@@ -398,6 +404,9 @@ int LoadGIFFile(const char *filePath, byte sheetID)
 }
 int LoadPVRFile(const char *filePath, byte sheetID)
 {
+#if RETRO_PLATFORM == RETRO_3DS
+    n3ds_Trace("trace: LoadPVRFile %s", filePath);
+#endif
     // ONLY READS "PVRTC 2bpp RGB" PVR FILES
     FileInfo info;
     if (LoadFile(filePath, &info)) {

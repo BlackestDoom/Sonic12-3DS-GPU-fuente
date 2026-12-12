@@ -393,7 +393,13 @@ void hw3ds_Init()
 
 void hw3ds_Exit()
 {
-    TRACE("trace: hw3ds_Exit begin");
+    TRACE("trace: hw3ds_Exit begin (gpu right: %d)", (int)gspHasGpuRight());
+    if (!gspHasGpuRight()) {
+        // closed from the HOME menu: the GPU is already gone and citro3d would wait for it forever.
+        // The system reclaims everything when the process ends.
+        TRACE("trace: hw3ds_Exit skipped, no GPU right");
+        return;
+    }
     if (gspHasGpuRight())
         C3D_FrameSync(); // the GPU may still be reading the buffers below (never wait if we lost the GPU)
     hw3ds_FreeSavedLists();

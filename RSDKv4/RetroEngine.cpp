@@ -642,13 +642,21 @@ void RetroEngine::Run()
         }
     }
 #endif
+    #if RETRO_PLATFORM == RETRO_3DS
+        n3ds_Trace("trace: main loop exited");
+        n3ds_StartExitWatchdog();
+        // stop the audio thread first, ReleaseAudioDevice() frees what it is mixing from
+        n3ds_ExitAudio();
+        n3ds_Trace("trace: shutdown, audio stopped");
+    #endif
     ReleaseAudioDevice();
     #if RETRO_PLATFORM == RETRO_3DS
-        n3ds_Trace("trace: shutdown, audio");
-        n3ds_ExitAudio();
         n3ds_Trace("trace: shutdown, video");
     #endif
     ReleaseRenderDevice();
+    #if RETRO_PLATFORM == RETRO_3DS
+        n3ds_Trace("trace: shutdown, video released");
+    #endif
 #if !RETRO_USE_ORIGINAL_CODE
     ReleaseInputDevices();
   #if RETRO_USE_NETWORKING
@@ -662,6 +670,9 @@ void RetroEngine::Run()
 
 #if RETRO_USING_SDL1 || RETRO_USING_SDL2
     SDL_Quit();
+#endif
+#if RETRO_PLATFORM == RETRO_3DS
+    n3ds_Trace("trace: shutdown complete");
 #endif
 }
 

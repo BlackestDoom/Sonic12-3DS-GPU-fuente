@@ -13,6 +13,13 @@ void InitPauseMenu()
 void RetroGameLoop_Create(void *objPtr) { mixFiltersOnJekyll = Engine.useHighResAssets; }
 void RetroGameLoop_Main(void *objPtr)
 {
+#if RETRO_PLATFORM == RETRO_3DS
+    static int lastGameMode = -1;
+    if (Engine.gameMode != lastGameMode) {
+        lastGameMode = Engine.gameMode;
+        n3ds_Trace("trace: gameMode %d", lastGameMode);
+    }
+#endif
     switch (Engine.gameMode) {
         case ENGINE_DEVMENU:
 #if RETRO_HARDWARE_RENDER

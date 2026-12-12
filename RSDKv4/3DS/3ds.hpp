@@ -42,6 +42,10 @@ void n3ds_Warning(const char *msg, ...);
 // so it survives a crash or freeze).
 void n3ds_Trace(const char *msg, ...);
 
+// Called once the main loop has ended: if the rest of the shutdown ever blocks (e.g. waiting for a GPU or
+// DSP that is already gone), the process is terminated after a few seconds instead of hanging the console.
+void n3ds_StartExitWatchdog();
+
 //video
 void n3ds_InitGraphics();
 void n3ds_ExitGraphics();

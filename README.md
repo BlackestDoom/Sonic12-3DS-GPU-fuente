@@ -1,11 +1,15 @@
 <p align="center"><img src="./Sonic1Decomp.3DS/banner.png"></p>
 
 # Sonic the Hedgehog 1 & 2 for 3DS
+
+¡¡¡AVISO!!! Este es un fork vibecodeado de [Rubberduckycooly's Retro Engine v4 decompilation](https://github.com/Rubberduckycooly/Sonic-1-2-2013-Decompilation), con el objetivo de optimizar los juegos para Old 3ds
+
 ¡¡¡DISCLAIMER!!! This is a vibecoded fork of [Rubberduckycooly's Retro Engine v4 decompilation](https://github.com/Rubberduckycooly/Sonic-1-2-2013-Decompilation), with the objective of optimizing the games for Old 3ds.
 
 
+
 ## Requirements
-* [A modded New 3DS](https://3ds.hacks.guide/)
+* [A modded 3DS](https://3ds.hacks.guide/)
 * [Your legally obtained Data.rsdk files](https://www.youtube.com/watch?v=gzIfRW91IxE)
 * [To enable audio, dump your DSP firmware](https://3ds.hacks.guide/finalizing-setup#section-iv---rtc-and-dsp-setup)
 
@@ -17,6 +21,7 @@
    * Download the `.3dsx` files to run from the homebrew launcher. Place into the game folders.
    * Use the `rev01` versions only if you encounter problems with the regular versions.
 4. (Optional) Follow these steps if you want to use mods:
+   (### NOT TESTED ON THIS FORK)
    1. [Download the decompiled scripts](https://github.com/Rubberduckycooly/Sonic-1-Sonic-2-2013-Script-Decompilation) and place them in the game folders.
    2. Create a `mods` folder inside of the game folders. Your mods go there.
    3. Read the About Mods section below.
@@ -26,6 +31,8 @@ Your Sonic1 folder should look something like this:
 <img src="./Sonic1Decomp.3DS/setup.png">
 
 ## About Mods
+### NOT TESTED ON THIS FORK
+
 * You must install the [decompiled scripts](https://github.com/Rubberduckycooly/Sonic-1-Sonic-2-2013-Script-Decompilation) before using mods, otherwise you'll encounter many errors.
 * There are many outdated mods that do not work on v1.3.0. Make sure they work on the PC version before reporting they do not work on the 3DS port.
   * Some mods are simply missing a mod.ini file.
@@ -35,13 +42,12 @@ Your Sonic1 folder should look something like this:
 * Not all mods are compatible with each other. Remember your modding common sense.
 
 ## Limitations
-* A New 3DS is required. It does not run (well) on an old 3DS.
 * These do not feature the fancy 3D menus.
-* The Sonic 2 special stages run at a low frame rate.
 * It does not support the data files from Sonic Origins.
-* Load times are a bit slow. Most notably, the Sonic 1 credits scene will go out of sync.
 * There are no multiplayer or networking features.
 * There is no 3D effect of any kind.
+
+
 
 ## Building for 3DS
 - Install [DevkitPro](https://devkitpro.org/wiki/Getting_Started) with devkitARM and libctru.

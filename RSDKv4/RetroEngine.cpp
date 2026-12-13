@@ -558,6 +558,13 @@ void RetroEngine::Run()
             // up with copies of old frames and newer quads (selection, last entries) were dropped.
             // Not when the pause menu is about to be created: it keeps the last frame's list as its background.
             hw3ds_CountLogicStep();
+            {
+                static int lastMode = -1;
+                if (Engine.gameMode != lastMode) {
+                    lastMode = Engine.gameMode;
+                    n3ds_Trace("trace: engine mode %d", lastMode);
+                }
+            }
             if (Engine.gameMode != ENGINE_INITPAUSE) {
                 gfxVertexSize       = 0;
                 gfxIndexSize        = 0;

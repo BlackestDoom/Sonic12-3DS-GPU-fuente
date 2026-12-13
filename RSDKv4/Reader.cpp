@@ -5,6 +5,7 @@ RSDKContainer rsdkContainer;
 
 char fileName[0x100];
 byte fileBuffer[FILE_BUFFER_SIZE];
+int fileBufferLimit = FILE_BUFFER_SIZE;
 int fileSize          = 0;
 int vFileSize         = 0;
 int readPos           = 0;
@@ -221,7 +222,8 @@ bool LoadFile(const char *filePath, FileInfo *fileInfo)
             packID      = file->packID;
             cFileHandle = fOpen(rsdkContainer.packNames[file->packID], "rb");
 #if RETRO_PLATFORM == RETRO_3DS
-            setvbuf(cFileHandle, NULL, _IOFBF, FILE_BUFFER_SIZE);
+            if (fileBufferLimit == FILE_BUFFER_SIZE)
+                setvbuf(cFileHandle, NULL, _IOFBF, FILE_BUFFER_SIZE);
 #endif
             fSeek(cFileHandle, 0, SEEK_END);
             fileSize = (int)fTell(cFileHandle);
@@ -279,7 +281,8 @@ bool LoadFile(const char *filePath, FileInfo *fileInfo)
             return false;
         }
 #if RETRO_PLATFORM == RETRO_3DS
-        setvbuf(cFileHandle, NULL, _IOFBF, FILE_BUFFER_SIZE);
+        if (fileBufferLimit == FILE_BUFFER_SIZE)
+            setvbuf(cFileHandle, NULL, _IOFBF, FILE_BUFFER_SIZE);
 #endif
         virtualFileOffset = 0;
         fSeek(cFileHandle, 0, SEEK_END);

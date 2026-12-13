@@ -5,6 +5,8 @@
 #include <tremor/ivorbisfile.h>
 #include <malloc.h>
 
+extern int fileBufferLimit; // Reader.cpp
+
 #ifdef BUILD_SONIC_1
 #include "splash_sonic1.h"
 #include "overlay_sonic1.h"
@@ -99,6 +101,9 @@ void n3ds_Init()
 	//   sdmc:/3ds/rsdk_notrace   : no debug trace at all
 	bool noOverlay = access("sdmc:/3ds/rsdk_nooverlay", F_OK) == 0;
 	traceEnabled   = access("sdmc:/3ds/rsdk_notrace", F_OK) != 0;
+	// sdmc:/3ds/rsdk_oldio : read files the old way (8KB buffer), for comparing against the faster loading
+	if (access("sdmc:/3ds/rsdk_oldio", F_OK) == 0)
+		fileBufferLimit = 0x2000;
 
 	logBuf = noOverlay ? NULL : (u16 *)calloc(BOTTOM_PIXELS, sizeof(u16));
 	consoleInit(GFX_BOTTOM, &logConsole);

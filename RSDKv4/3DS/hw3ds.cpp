@@ -80,6 +80,8 @@ static uint blockUsed[BLOCK_WORDS];                // blocks of the atlas with a
 
 // --- timing (reported to the trace every PERF_INTERVAL presents)
 #define PERF_INTERVAL 300
+static uint perfSlow20 = 0, perfSlow33 = 0, perfWorstMs = 0, perfWorstLogicMs = 0;
+static u64 perfLastEnter = 0;
 static u64 perfLastEnd = 0, perfLogic = 0, perfWait = 0, perfBake = 0, perfSubmit = 0, perfEnd = 0;
 static uint perfFrames = 0, perfFullBakes = 0, perfPartialBakes = 0, perfBlocks = 0, perfVerts = 0, perfSteps = 0, perfSegs = 0, perfVerts3D = 0;
 static uint whiteTexels[TILE_SIZE * TILE_SIZE];    // swizzled offsets of the plain white 16x16 square
@@ -761,6 +763,17 @@ void hw3ds_Present()
     const u64 tEnter = svcGetSystemTick();
     if (perfLastEnd)
         perfLogic += tEnter - perfLastEnd;
+    if (perfLastEnter) {
+        // frame-to-frame time: averages hide stutter, so count the frames that took too long
+        uint dt = (uint)((tEnter - perfLastEnter) / 268112);
+        if (dt > 20) ++perfSlow20;
+        if (dt > 33) ++perfSlow33;
+        if (dt > perfWorstMs) {
+            perfWorstMs      = dt;
+            perfWorstLogicMs = perfLastEnd ? (uint)((tEnter - perfLastEnd) / 268112) : 0;
+        }
+    }
+    perfLastEnter = tEnter;
     const bool tr = presentCount < 6;
     if (tr) TRACE("trace: frame %u begin (verts %d idx %d)", presentCount, (int)gfxVertexSize, (int)gfxIndexSize);
     // Waits for the GPU to finish the previous frame, so the buffers below are free to be rewritten
@@ -852,6 +865,8 @@ void hw3ds_Present()
               (uint)(perfBake * 10 / T / n / 10), (uint)(perfBake * 10 / T / n % 10), (uint)(perfEnd * 10 / T / n / 10),
               (uint)(perfEnd * 10 / T / n % 10), (uint)(perfSteps * 10 / n / 10), (uint)(perfSteps * 10 / n % 10), (uint)(perfVerts / n),
               (uint)(perfVerts3D / n), (uint)(perfSegs / n), perfFullBakes, perfPartialBakes, perfBlocks);
+        TRACE("trace: stutter @%u: frames >20ms %u, >33ms %u, worst %u ms (its logic part %u ms)", presentCount, perfSlow20, perfSlow33, perfWorstMs, perfWorstLogicMs);
+        perfSlow20 = perfSlow33 = perfWorstMs = perfWorstLogicMs = 0;
         perfLogic = perfWait = perfBake = perfSubmit = perfEnd = 0;
         perfFrames = perfFullBakes = perfPartialBakes = perfBlocks = perfVerts = perfSteps = perfSegs = perfVerts3D = 0;
     }

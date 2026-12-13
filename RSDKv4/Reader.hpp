@@ -82,6 +82,7 @@ extern char fileName[0x100];
 #define FILE_BUFFER_SIZE (0x2000)
 #endif
 extern byte fileBuffer[FILE_BUFFER_SIZE];
+extern int fileBufferLimit; // bytes per SD read (FILE_BUFFER_SIZE, or 0x2000 with the rsdk_oldio switch)
 extern int fileSize;
 extern int vFileSize;
 extern int readPos;
@@ -143,8 +144,8 @@ void FileSkip(int count);
 
 inline size_t FillFileBuffer()
 {
-    if (readPos + FILE_BUFFER_SIZE <= fileSize)
-        readSize = FILE_BUFFER_SIZE;
+    if (readPos + fileBufferLimit <= fileSize)
+        readSize = fileBufferLimit;
     else
         readSize = fileSize - readPos;
 

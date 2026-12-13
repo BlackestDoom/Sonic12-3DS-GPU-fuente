@@ -64,6 +64,12 @@ static bool loadingScreen = false; // while true the bottom screen shows the "lo
 #define GAME_NAME  "Sonic the Hedgehog 2"
 #endif
 
+#define TRACE_RING_SIZE (16 * 1024)
+static char traceRing[TRACE_RING_SIZE];
+static volatile size_t traceHead = 0, traceTail = 0;
+static LightLock traceLock, traceFileLock;
+static volatile bool traceStop = false;
+
 void n3ds_Trace(const char *msg, ...)
 {
 	if (!traceEnabled)
@@ -77,15 +83,58 @@ void n3ds_Trace(const char *msg, ...)
 
 	if (!loadingScreen)
 		printf("%s\n", buf);
-	FILE *f = fopen(TRACE_PATH, "a");
-	if (f) {
-		fprintf(f, "%s\n", buf);
-		fclose(f);
+
+	// Lines go to a RAM buffer; a low-priority thread appends them to the SD card. Opening and closing
+	// the file on every call took 70-100 ms each time, which showed up as a stutter every few seconds.
+	size_t len = strlen(buf);
+	LightLock_Lock(&traceLock);
+	for (size_t i = 0; i <= len; ++i) {
+		size_t next = (traceHead + 1) % TRACE_RING_SIZE;
+		if (next == traceTail)
+			break; // full: drop the rest of the line rather than block the game
+		traceRing[traceHead] = (i < len) ? buf[i] : '\n';
+		traceHead            = next;
+	}
+	LightLock_Unlock(&traceLock);
+}
+
+// Writes everything buffered so far to the SD card (safe to call from any thread).
+void n3ds_TraceFlush()
+{
+	static char out[TRACE_RING_SIZE];
+	LightLock_Lock(&traceFileLock);
+
+	LightLock_Lock(&traceLock);
+	size_t n = 0;
+	while (traceTail != traceHead)
+	{
+		out[n++]  = traceRing[traceTail];
+		traceTail = (traceTail + 1) % TRACE_RING_SIZE;
+	}
+	LightLock_Unlock(&traceLock);
+
+	if (n) {
+		FILE *f = fopen(TRACE_PATH, "a");
+		if (f) {
+			fwrite(out, 1, n, f);
+			fclose(f);
+		}
+	}
+	LightLock_Unlock(&traceFileLock);
+}
+
+static void _n3ds_TraceThread(void *arg)
+{
+	while (!traceStop) {
+		svcSleepThread(250000000LL); // 0.25 s
+		n3ds_TraceFlush();
 	}
 }
 
 void n3ds_Init()
 {
+	LightLock_Init(&traceLock);
+	LightLock_Init(&traceFileLock);
 	srand(time(0));
 	osSetSpeedupEnable(true);
 	cfguInit();
@@ -126,6 +175,11 @@ void n3ds_Init()
 		consoleClear();
 		printf("\n\n\n\n\n\n\n\n\n    %s\n    v%s\n\n    Cargando, por favor espera...\n    Loading, please wait...\n", GAME_NAME, APP_VERSION_STR);
 		n3ds_PresentBottom();
+	}
+	if (traceEnabled) {
+		s32 prio = 0x30;
+		svcGetThreadPriority(&prio, CUR_THREAD_HANDLE);
+		threadCreate(_n3ds_TraceThread, NULL, 16 * 1024, prio + 2, -1, true); // lower priority than the game: runs while it waits for the GPU
 	}
 	n3ds_Trace("trace: %s v%s", GAME_NAME, APP_VERSION_STR);
 	n3ds_Trace("trace: n3ds_Init ok (overlay %s). heap %u KB, linear free %u KB", overlayActive ? "on" : "off", n3ds_HeapTotalKB(), (unsigned)(linearSpaceFree() >> 10));
@@ -170,6 +224,7 @@ static void _n3ds_WatchdogThread(void *arg)
 {
 	svcSleepThread(4000000000LL);
 	n3ds_Trace("trace: watchdog: shutdown is stuck, terminating the process");
+	n3ds_TraceFlush();
 	svcExitProcess();
 }
 

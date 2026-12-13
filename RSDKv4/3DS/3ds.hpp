@@ -41,6 +41,7 @@ void n3ds_Warning(const char *msg, ...);
 // Debug trace: prints to the bottom screen and appends to sdmc:/3ds/rsdk_trace_s01.txt (s02 for Sonic 2) (flushed every line,
 // so it survives a crash or freeze).
 void n3ds_Trace(const char *msg, ...);
+void n3ds_TraceFlush();
 
 // Called once the main loop has ended: if the rest of the shutdown ever blocks (e.g. waiting for a GPU or
 // DSP that is already gone), the process is terminated after a few seconds instead of hanging the console.

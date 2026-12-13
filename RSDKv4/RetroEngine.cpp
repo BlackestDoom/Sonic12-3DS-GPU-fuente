@@ -685,6 +685,7 @@ void RetroEngine::Run()
 #endif
 #if RETRO_PLATFORM == RETRO_3DS
     n3ds_Trace("trace: shutdown complete");
+    n3ds_TraceFlush();
 #endif
 }
 

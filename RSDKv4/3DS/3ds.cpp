@@ -81,7 +81,7 @@ void n3ds_Trace(const char *msg, ...)
 	vsnprintf(buf, sizeof(buf), msg, args);
 	va_end(args);
 
-	if (!loadingScreen)
+	if (!loadingScreen && !(overlayActive && showImage)) // console text only while the log view is shown (printing is slow)
 		printf("%s\n", buf);
 
 	// Lines go to a RAM buffer; a low-priority thread appends them to the SD card. Opening and closing
@@ -217,7 +217,7 @@ void* n3ds_CreateThread(void (*func)(void*), void* arg, int core)
 {
 	s32 prio = 0;
 	svcGetThreadPriority(&prio, CUR_THREAD_HANDLE);
-	return (void*)threadCreate(func, arg, 32*1024, prio-1, core, true);
+	return (void*)threadCreate(func, arg, 64*1024, prio-1, core, true);
 }
 
 static void _n3ds_WatchdogThread(void *arg)

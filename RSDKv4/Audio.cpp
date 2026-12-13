@@ -563,7 +563,6 @@ void LoadMusic(void *userdata)
             }
             musicStartPos = 0;
 
-            musicStatus         = MUSIC_PLAYING;
             masterVolume        = MAX_VOLUME;
             trackID             = currentMusicTrack;
             strmInfo->trackLoop = musicTracks[currentMusicTrack].trackLoop;
@@ -573,6 +572,8 @@ void LoadMusic(void *userdata)
             streamInfoPtr       = &streamInfo[currentStreamIndex];
             currentMusicTrack   = -1;
             musicPosition       = 0;
+            // the audio thread starts reading as soon as the status changes, so it is set last
+            musicStatus         = MUSIC_PLAYING;
         }
         else {
             musicStatus = MUSIC_STOPPED;
@@ -741,6 +742,10 @@ bool PlayMusic(int track, int musStartPos)
             currentMusicTrack = track;
             //musicStatus       = MUSIC_LOADING;
             //LoadMusic(NULL);
+#if RETRO_PLATFORM == RETRO_3DS
+            // mark it now: otherwise a second PlayMusic before the thread runs would start a second loader
+            musicStatus = MUSIC_LOADING;
+#endif
             if (n3ds_CreateThread(LoadMusic, NULL) == NULL) {
                 printLog("Failed to create LoadMusic() thread.\n");
                 LoadMusic(NULL);

@@ -1268,8 +1268,21 @@ void UpdateTextureBufferWithSortedSprites()
     const int cells = TEXTURE_SIZE / cell;
     static byte used[(TEXTURE_SIZE / 8) * (TEXTURE_SIZE / 8)];
     memset(used, 0, sizeof(used));
-    for (int y = 0; y < 512 / cell; ++y)
+    // tile area: only reserve the rows that really hold tiles (plain 16px layout only)
+    int tileRows = 512 / 16;
+    if (texBufferMode == 0) {
+        int last = 0;
+        for (int t = 1023; t > 0 && !last; --t) {
+            const byte *td = &tilesetGFXData[t << 8];
+            for (int i = 0; i < 256; ++i) {
+                if (td[i]) { last = t; break; }
+            }
+        }
+        tileRows = (last >> 5) + 1;
+    }
+    for (int y = 0; y < tileRows * 16 / cell; ++y)
         for (int x = 0; x < 512 / cell; ++x) used[x + y * cells] = 1;
+    n3ds_Trace("trace: atlas: tile rows reserved %d of 32", tileRows);
 
     int order[SURFACE_MAX];
     int count = 0;
